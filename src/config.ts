@@ -1,51 +1,87 @@
 import type { GenidConfig, GenidOptions } from './types'
 import { GenidMethod } from './types'
 
-/** Merges user options with defaults and returns a complete internal config. */
+/**
+ * Resolves an integer option: returns the default when the value is
+ * null/undefined, throws when the value is provided but is not an
+ * integer within [min, max].
+ */
+function resolveIntOption(
+  name: string,
+  value: number | undefined,
+  defaultValue: number,
+  min: number,
+  max?: number,
+): number {
+  if (value == null) {
+    return defaultValue
+  }
+  if (!Number.isInteger(value) || value < min || (max != null && value > max)) {
+    throw new Error(
+      max != null
+        ? `[GenidOptimized] ${name} must be an integer between ${min} and ${max}`
+        : `[GenidOptimized] ${name} must be an integer greater than or equal to ${min}`,
+    )
+  }
+  return value
+}
+
+/**
+ * Merges user options with defaults and returns a complete internal config.
+ * Defaults apply only to omitted (null/undefined) fields; a provided but
+ * invalid value throws an Error.
+ */
 export function initConfig(options: GenidOptions): GenidConfig {
-  const config: GenidConfig = {
+  if (!Number.isInteger(options.workerId)) {
+    throw new Error('[GenidOptimized] workerId must be an integer')
+  }
+
+  const seqBitLength = resolveIntOption(
+    'seqBitLength',
+    options.seqBitLength,
+    6,
+    3,
+    21,
+  )
+
+  return {
     workerId: options.workerId,
     method:
       options.method === GenidMethod.TRADITIONAL
         ? GenidMethod.TRADITIONAL
         : GenidMethod.DRIFT,
-    baseTime:
-      options.baseTime != null && options.baseTime > 0
-        ? options.baseTime
-        : new Date('2020-01-01').valueOf(),
-    workerIdBitLength:
-      options.workerIdBitLength != null && options.workerIdBitLength > 0
-        ? options.workerIdBitLength
-        : 6,
-    seqBitLength:
-      options.seqBitLength != null && options.seqBitLength > 0
-        ? options.seqBitLength
-        : 6,
-    maxSeqNumber: 0,
-    minSeqNumber: 0,
-    topOverCostCount: 0,
+    baseTime: resolveIntOption(
+      'baseTime',
+      options.baseTime,
+      new Date('2020-01-01').valueOf(),
+      1,
+    ),
+    workerIdBitLength: resolveIntOption(
+      'workerIdBitLength',
+      options.workerIdBitLength,
+      6,
+      1,
+      15,
+    ),
+    seqBitLength,
+    maxSeqNumber: resolveIntOption(
+      'maxSeqNumber',
+      options.maxSeqNumber,
+      (1 << seqBitLength) - 1,
+      1,
+    ),
+    // Values 0-4 are reserved for clock rollback; default starts at 5.
+    minSeqNumber: resolveIntOption('minSeqNumber', options.minSeqNumber, 5, 5),
+    topOverCostCount: resolveIntOption(
+      'topOverCostCount',
+      options.topOverCostCount,
+      2000,
+      1,
+    ),
   }
-
-  config.maxSeqNumber =
-    options.maxSeqNumber != null && options.maxSeqNumber > 0
-      ? options.maxSeqNumber
-      : (1 << config.seqBitLength) - 1
-
-  // Values 0-4 are reserved for clock rollback; default starts at 5.
-  config.minSeqNumber =
-    options.minSeqNumber != null && options.minSeqNumber >= 5
-      ? options.minSeqNumber
-      : 5
-
-  config.topOverCostCount =
-    options.topOverCostCount != null && options.topOverCostCount > 0
-      ? options.topOverCostCount
-      : 2000
-
-  return config
 }
 
-/** Validates the config and throws an Error if any value is out of range. */
+/** Validates cross-field constraints and throws an Error if any is violated. */
 export function validateConfig(config: GenidConfig): void {
   const {
     workerId,
@@ -58,16 +94,6 @@ export function validateConfig(config: GenidConfig): void {
 
   if (baseTime > Date.now()) {
     throw new Error('[GenidOptimized] baseTime must not be in the future')
-  }
-
-  if (workerIdBitLength < 1 || workerIdBitLength > 15) {
-    throw new Error(
-      '[GenidOptimized] workerIdBitLength must be between 1 and 15',
-    )
-  }
-
-  if (seqBitLength < 3 || seqBitLength > 21) {
-    throw new Error('[GenidOptimized] seqBitLength must be between 3 and 21')
   }
 
   if (workerIdBitLength + seqBitLength > 22) {
@@ -83,9 +109,10 @@ export function validateConfig(config: GenidConfig): void {
     )
   }
 
-  if (minSeqNumber < 5) {
+  const seqNumberUpperBound = (1 << seqBitLength) - 1
+  if (maxSeqNumber > seqNumberUpperBound) {
     throw new Error(
-      '[GenidOptimized] minSeqNumber must be at least 5 (0-4 are reserved)',
+      `[GenidOptimized] maxSeqNumber must not exceed ${seqNumberUpperBound} (2^seqBitLength - 1)`,
     )
   }
 
