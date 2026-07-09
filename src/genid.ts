@@ -35,6 +35,7 @@ export class GenidOptimized {
   private topOverCostCount!: bigint
 
   private _timestampShift!: bigint
+  private _workerIdShifted!: bigint
   private _currentSeqNumber!: bigint
 
   private _lastTimeTick!: bigint
@@ -43,7 +44,8 @@ export class GenidOptimized {
   private _isOverCost!: boolean
   private _overCostCountInOneTerm!: bigint
 
-  private _stats: Stats
+  // totalGenerated is a plain number: 2^53 generations is unreachable in practice.
+  private _stats: Omit<Stats, 'totalGenerated'> & { totalGenerated: number }
   private _spinFallbackCount = 0
 
   constructor(options: GenidOptions) {
@@ -56,7 +58,7 @@ export class GenidOptimized {
     this._initVariables(config)
 
     this._stats = {
-      totalGenerated: 0n,
+      totalGenerated: 0,
       overCostCount: 0n,
       turnBackCount: 0n,
       startTime: Date.now(),
@@ -74,6 +76,7 @@ export class GenidOptimized {
     this.topOverCostCount = BigInt(config.topOverCostCount)
 
     this._timestampShift = this.workerIdBitLength + this.seqBitLength
+    this._workerIdShifted = this.workerId << this.seqBitLength
     this._currentSeqNumber = this.minSeqNumber
 
     this._lastTimeTick = 0n
@@ -109,8 +112,8 @@ export class GenidOptimized {
   /** Assembles an ID as timestamp | workerId | sequence, then increments the sequence. */
   private _calcId(useTimeTick: bigint): bigint {
     const result =
-      (BigInt(useTimeTick) << this._timestampShift) +
-      (this.workerId << this.seqBitLength) +
+      (useTimeTick << this._timestampShift) +
+      this._workerIdShifted +
       this._currentSeqNumber
 
     this._currentSeqNumber++
@@ -122,8 +125,8 @@ export class GenidOptimized {
   /** Assembles an ID during a clock-rollback event using reserved sequence numbers (0-4) to avoid conflicts. */
   private _calcTurnBackId(useTimeTick: bigint): bigint {
     const result =
-      (BigInt(useTimeTick) << this._timestampShift) +
-      (this.workerId << this.seqBitLength) +
+      (useTimeTick << this._timestampShift) +
+      this._workerIdShifted +
       BigInt(this._turnBackIndex)
 
     // Walk backward through earlier ticks so each turn-back ID gets a fresh
@@ -325,7 +328,7 @@ export class GenidOptimized {
   getStats(): StatsResult & { spinFallbackCount: number } {
     // Clamp to 0: a clock rollback can make Date.now() precede startTime.
     const uptime = Math.max(0, Date.now() - this._stats.startTime)
-    const totalGenerated = Number(this._stats.totalGenerated)
+    const totalGenerated = this._stats.totalGenerated
 
     return {
       totalGenerated,
@@ -343,7 +346,7 @@ export class GenidOptimized {
   resetStats(): void {
     this._spinFallbackCount = 0
     this._stats = {
-      totalGenerated: 0n,
+      totalGenerated: 0,
       overCostCount: 0n,
       turnBackCount: 0n,
       startTime: Date.now(),
@@ -401,9 +404,6 @@ export class GenidOptimized {
       const workerIdMask = (1n << this.workerIdBitLength) - 1n
       const workerId = (idBigInt >> this.seqBitLength) & workerIdMask
 
-      const seqMask = (1n << this.seqBitLength) - 1n
-      const sequence = idBigInt & seqMask
-
       if (timestamp < this.baseTime) return false
 
       // Allow a 1-second drift tolerance.
@@ -415,12 +415,9 @@ export class GenidOptimized {
         return false
       }
 
-      const maxWorkerId = (1n << this.workerIdBitLength) - 1n
-      if (workerId > maxWorkerId) return false
+      // workerId and sequence are extracted with masks of their own bit width,
+      // so range checks against maxWorkerId/maxSeq would always pass.
       if (opts.strictWorkerId && workerId !== this.workerId) return false
-
-      const maxSeq = (1n << this.seqBitLength) - 1n
-      if (sequence > maxSeq) return false
 
       return true
     } catch {
