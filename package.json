@@ -1,7 +1,7 @@
 {
   "name": "@cdlab996/genid",
   "type": "module",
-  "version": "1.4.0",
+  "version": "2.0.0",
   "description": "High-performance distributed unique ID generator based on the Snowflake algorithm",
   "author": "wudi <wuchendi96@gmail.com>",
   "license": "MIT",

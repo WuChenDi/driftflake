@@ -15,8 +15,9 @@ import { GenidMethod } from './types'
  *
  * - Drift mode: borrows future timestamps under high concurrency to exceed the
  *   per-millisecond sequence limit.
- * - Clock rollback: uses reserved sequence numbers (0-4) for graceful degradation
- *   without blocking generation.
+ * - Clock rollback: issues turn-back IDs that walk backward through earlier
+ *   time ticks with a reserved sequence number (0-4), so generation never
+ *   blocks or spins while the clock is behind.
  * - Not thread-safe; each worker/process should use a separate instance with a
  *   distinct workerId.
  *
@@ -253,7 +254,10 @@ export class GenidOptimized {
 
   /**
    * Generates an ID and returns it as a number.
-   * Throws if the ID exceeds the safe integer range.
+   * Throws once generated IDs exceed Number.MAX_SAFE_INTEGER (2^53 - 1). When
+   * that happens depends on the time elapsed since baseTime and the configured
+   * bit lengths; with large bit lengths every ID is out of range and this
+   * method always throws — use nextBigId() instead.
    * @throws When ID >= Number.MAX_SAFE_INTEGER + 1
    */
   nextNumber(): number {
@@ -268,7 +272,13 @@ export class GenidOptimized {
     return Number(id)
   }
 
-  /** Generates an ID and returns a number if within safe range, otherwise a bigint. */
+  /**
+   * Generates an ID, returned as a number while it fits the safe integer
+   * range (<= 2^53 - 1) and silently switching to bigint once IDs exceed it.
+   * The switch point depends on the time elapsed since baseTime and the
+   * configured bit lengths; with large bit lengths IDs exceed 2^53
+   * immediately and this method always returns bigint.
+   */
   nextId(): number | bigint {
     const id = this._isOverCost ? this._nextOverCostId() : this._nextNormalId()
     return id >= 9007199254740992n ? id : Number(id)
@@ -324,7 +334,15 @@ export class GenidOptimized {
     }
   }
 
-  /** Returns runtime statistics. */
+  /**
+   * Returns runtime statistics.
+   *
+   * - spinFallbackCount: times the spin-wait guard gave up waiting for the
+   *   clock to advance and fabricated the next timestamp instead; a non-zero
+   *   value indicates an abnormal system clock.
+   * - uptimeMs: milliseconds since construction or resetStats(), clamped to
+   *   >= 0 even if the system clock moves backwards.
+   */
   getStats(): StatsResult & { spinFallbackCount: number } {
     // Clamp to 0: a clock rollback can make Date.now() precede startTime.
     const uptime = Math.max(0, Date.now() - this._stats.startTime)
