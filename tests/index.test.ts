@@ -602,14 +602,14 @@ describe('GenidOptimized', () => {
 
       // verify monotonic order
       for (let i = 1; i < ids.length; i++) {
-        const prev = BigInt(ids[i - 1])
-        const curr = BigInt(ids[i])
+        const prev = BigInt(ids[i - 1]!)
+        const curr = BigInt(ids[i]!)
         if (curr <= prev) {
           console.log('Found duplicate/out-of-order IDs:')
           console.log(`  index ${i - 1}: ${prev} (${ids[i - 1]})`)
           console.log(`  index ${i}: ${curr} (${ids[i]})`)
-          console.log(`  parsed [${i - 1}]:`, genid.parse(ids[i - 1]))
-          console.log(`  parsed [${i}]:`, genid.parse(ids[i]))
+          console.log(`  parsed [${i - 1}]:`, genid.parse(ids[i - 1]!))
+          console.log(`  parsed [${i}]:`, genid.parse(ids[i]!))
         }
         expect(curr).toBeGreaterThan(prev)
       }
