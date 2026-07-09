@@ -6,20 +6,20 @@
   "description": "High-performance distributed unique ID generator based on the Snowflake algorithm",
   "author": "wudi <wuchendi96@gmail.com>",
   "license": "MIT",
-  "homepage": "https://github.com/WuChenDi",
+  "homepage": "https://github.com/WuChenDi/driftflake",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/WuChenDi/genid.git"
+    "url": "git+https://github.com/WuChenDi/driftflake.git"
   },
   "bugs": {
-    "url": "https://github.com/WuChenDi/genid/issues"
+    "url": "https://github.com/WuChenDi/driftflake/issues"
   },
   "keywords": [
     "snowflake",
     "id-generator",
     "distributed-id",
     "unique-id",
-    "genid",
+    "driftflake",
     "uuid",
     "uid",
     "typescript"

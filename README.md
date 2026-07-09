@@ -323,9 +323,9 @@ It reports:
 <summary>Example output</summary>
 
 ```bash
-station :: /app/projects/genid ‹main*› » pnpm run benchmark
+station :: /app/projects/driftflake ‹main*› » pnpm run benchmark
 
-> @cdlab/driftflake@2.0.0 benchmark /app/projects/genid
+> @cdlab/driftflake@2.0.0 benchmark /app/projects/driftflake
 > npx tsx scripts/benchmark.ts
 
 ============================================================
