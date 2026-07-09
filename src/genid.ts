@@ -187,15 +187,13 @@ export class GenidOptimized {
     if (currentTimeTick < this._lastTimeTick) {
       if (this._turnBackTimeTick < 1) {
         this._turnBackTimeTick = this._lastTimeTick - 1n
-        this._turnBackIndex++
 
-        // Reserved sequence slots (1-4) exhausted — fall back to waiting mode.
+        // Advance the reserved sequence index for each rollback event, cycling
+        // through 1-4 (0 stays reserved/unused). The index persists across
+        // events so overlapping rollbacks use distinct reserved sequences.
+        this._turnBackIndex++
         if (this._turnBackIndex > 4) {
-          this._lastTimeTick = this._getNextTimeTick()
-          this._turnBackIndex = 0
-          this._turnBackTimeTick = 0n
-          this._currentSeqNumber = this.minSeqNumber
-          return this._calcId(this._lastTimeTick)
+          this._turnBackIndex = 1
         }
 
         this._beginTurnBackAction(this._turnBackTimeTick)
@@ -208,11 +206,11 @@ export class GenidOptimized {
       return this._calcTurnBackId(this._turnBackTimeTick)
     }
 
-    // Clock has caught up — clear the rollback state.
+    // Clock has caught up — clear the rollback tick. _turnBackIndex is kept
+    // so the next rollback event advances to a fresh reserved sequence.
     if (this._turnBackTimeTick > 0) {
       this._endTurnBackAction(this._turnBackTimeTick)
       this._turnBackTimeTick = 0n
-      this._turnBackIndex = 0
     }
 
     // Clock advanced — reset the sequence.
