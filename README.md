@@ -1,7 +1,7 @@
-# @cdlab996/genid
+# @cdlab/driftflake
 
-[![npm version](https://img.shields.io/npm/v/@cdlab996/genid)](https://www.npmjs.com/package/@cdlab996/genid)
-[![license](https://img.shields.io/npm/l/@cdlab996/genid)](./LICENSE)
+[![npm version](https://img.shields.io/npm/v/@cdlab/driftflake)](https://www.npmjs.com/package/@cdlab/driftflake)
+[![license](https://img.shields.io/npm/l/@cdlab/driftflake)](./LICENSE)
 
 High-performance distributed unique ID generator based on the Snowflake algorithm, with drift mode and clock-rollback handling.
 
@@ -33,16 +33,16 @@ To migrate, fix any option that relied on clamping so it is within its documente
 
 ```bash
 # npm
-npm install @cdlab996/genid
+npm install @cdlab/driftflake
 
 # pnpm
-pnpm add @cdlab996/genid
+pnpm add @cdlab/driftflake
 ```
 
 ## Quick Start
 
 ```typescript
-import { GenidOptimized } from '@cdlab996/genid'
+import { GenidOptimized } from '@cdlab/driftflake'
 
 // Create an instance (use a different workerId for each worker/process)
 const genid = new GenidOptimized({ workerId: 1 })
@@ -173,7 +173,7 @@ genid.formatBinary(id)
 ### Custom Bit Allocation
 
 ```typescript
-import { GenidOptimized, GenidMethod } from '@cdlab996/genid'
+import { GenidOptimized, GenidMethod } from '@cdlab/driftflake'
 
 const genid = new GenidOptimized({
   workerId: 1,
@@ -325,7 +325,7 @@ It reports:
 ```bash
 station :: /app/projects/genid ‹main*› » pnpm run benchmark
 
-> @cdlab996/genid@1.4.0 benchmark /app/projects/genid
+> @cdlab/driftflake@2.0.0 benchmark /app/projects/genid
 > npx tsx scripts/benchmark.ts
 
 ============================================================

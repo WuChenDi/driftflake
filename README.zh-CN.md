@@ -1,7 +1,7 @@
-# @cdlab996/genid
+# @cdlab/driftflake
 
-[![npm version](https://img.shields.io/npm/v/@cdlab996/genid)](https://www.npmjs.com/package/@cdlab996/genid)
-[![license](https://img.shields.io/npm/l/@cdlab996/genid)](./LICENSE)
+[![npm version](https://img.shields.io/npm/v/@cdlab/driftflake)](https://www.npmjs.com/package/@cdlab/driftflake)
+[![license](https://img.shields.io/npm/l/@cdlab/driftflake)](./LICENSE)
 
 基于 Snowflake 算法的高性能分布式唯一 ID 生成器，支持漂移算法和时钟回拨处理。
 
@@ -32,16 +32,16 @@ const genid = new GenidOptimized({ workerId: 1, seqBitLength: 99 })
 
 ```bash
 # npm
-npm install @cdlab996/genid
+npm install @cdlab/driftflake
 
 # pnpm
-pnpm add @cdlab996/genid
+pnpm add @cdlab/driftflake
 ```
 
 ## 快速开始
 
 ```typescript
-import { GenidOptimized } from '@cdlab996/genid'
+import { GenidOptimized } from '@cdlab/driftflake'
 
 // 创建实例（每个 Worker/进程使用不同的 workerId）
 const genid = new GenidOptimized({ workerId: 1 })
@@ -169,7 +169,7 @@ genid.formatBinary(id)
 ### 自定义位分配
 
 ```typescript
-import { GenidOptimized, GenidMethod } from '@cdlab996/genid'
+import { GenidOptimized, GenidMethod } from '@cdlab/driftflake'
 
 const genid = new GenidOptimized({
   workerId: 1,
@@ -321,7 +321,7 @@ pnpm run benchmark
 ```bash
 station :: /app/projects/genid ‹main*› » pnpm run benchmark
 
-> @cdlab996/genid@1.4.0 benchmark /app/projects/genid
+> @cdlab/driftflake@2.0.0 benchmark /app/projects/genid
 > npx tsx scripts/benchmark.ts
 
 ============================================================

@@ -1,5 +1,5 @@
 {
-  "name": "@cdlab996/genid",
+  "name": "@cdlab/driftflake",
   "type": "module",
   "version": "2.0.0",
   "packageManager": "pnpm@11.10.0",
