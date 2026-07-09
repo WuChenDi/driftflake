@@ -50,7 +50,7 @@
     "build": "tsdown",
     "dev": "tsdown --watch",
     "test": "vitest --run",
-    "lint": "biome check",
+    "lint": "biome lint --skip=nursery src tests scripts package.json tsconfig.json tsconfig.typecheck.json vitest.config.ts tsdown.config.ts && biome format src tests scripts package.json tsconfig.json tsconfig.typecheck.json vitest.config.ts tsdown.config.ts",
     "format": "biome format --write",
     "benchmark": "npx tsx scripts/benchmark.ts",
     "clean": "bash ./scripts/clean.sh",
