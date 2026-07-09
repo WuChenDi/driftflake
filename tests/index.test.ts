@@ -23,16 +23,18 @@ describe('GenidOptimized', () => {
     it('throws when workerIdBitLength is invalid', () => {
       expect(
         () => new GenidOptimized({ workerId: 1, workerIdBitLength: 16 }),
-      ).toThrow('[GenidOptimized] workerIdBitLength must be between 1 and 15')
+      ).toThrow(
+        '[GenidOptimized] workerIdBitLength must be an integer between 1 and 15',
+      )
     })
 
     it('throws when seqBitLength is invalid', () => {
       expect(
         () => new GenidOptimized({ workerId: 1, seqBitLength: 2 }),
-      ).toThrow('[GenidOptimized] seqBitLength must be between 3 and 21')
+      ).toThrow('[GenidOptimized] seqBitLength must be an integer between 3 and 21')
       expect(
         () => new GenidOptimized({ workerId: 1, seqBitLength: 22 }),
-      ).toThrow('[GenidOptimized] seqBitLength must be between 3 and 21')
+      ).toThrow('[GenidOptimized] seqBitLength must be an integer between 3 and 21')
     })
 
     it('throws when workerIdBitLength + seqBitLength exceeds 22', () => {
@@ -57,13 +59,16 @@ describe('GenidOptimized', () => {
       )
     })
 
-    it('clamps minSeqNumber to 5 when given a value below 5', () => {
-      const genid = new GenidOptimized({
-        workerId: 1,
-        minSeqNumber: 4,
-      })
-      const config = genid.getConfig()
-      expect(config.sequenceRange).toMatch(/^5-/)
+    it('throws when minSeqNumber is below 5', () => {
+      expect(
+        () =>
+          new GenidOptimized({
+            workerId: 1,
+            minSeqNumber: 4,
+          }),
+      ).toThrow(
+        '[GenidOptimized] minSeqNumber must be an integer greater than or equal to 5',
+      )
     })
 
     it('throws when maxSeqNumber is less than minSeqNumber', () => {
@@ -210,10 +215,10 @@ describe('GenidOptimized', () => {
 
     it('throws when batch count is invalid', () => {
       expect(() => genid.nextBatch(0)).toThrow(
-        '[GenidOptimized] batch count must be greater than 0',
+        '[GenidOptimized] batch count must be a positive integer',
       )
       expect(() => genid.nextBatch(-1)).toThrow(
-        '[GenidOptimized] batch count must be greater than 0',
+        '[GenidOptimized] batch count must be a positive integer',
       )
     })
   })

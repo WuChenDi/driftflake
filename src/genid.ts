@@ -282,8 +282,8 @@ export class GenidOptimized {
 
   /** Generates a batch of IDs. */
   nextBatch(count: number, asBigInt: boolean = false): Array<number | bigint> {
-    if (count <= 0) {
-      throw new Error('[GenidOptimized] batch count must be greater than 0')
+    if (!Number.isInteger(count) || count < 1) {
+      throw new Error('[GenidOptimized] batch count must be a positive integer')
     }
 
     const ids: Array<number | bigint> = []
