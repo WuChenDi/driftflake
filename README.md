@@ -34,8 +34,6 @@ npm install @cdlab/driftflake
 pnpm add @cdlab/driftflake
 ```
 
-> Requires Node.js >= 22.
-
 ## Quick start
 
 ```typescript
