@@ -39,6 +39,8 @@ npm install @cdlab/driftflake
 pnpm add @cdlab/driftflake
 ```
 
+> Requires Node.js >= 22.
+
 ## Quick Start
 
 ```typescript
@@ -90,8 +92,8 @@ genid.nextBatch(100, true) // Batch generate 100 BigInt IDs
 > in JavaScript's safe integer range (≤ 2^53 - 1) and **silently switches to
 > `bigint`** once IDs exceed it. An ID exceeds 2^53 once the milliseconds
 > elapsed since `baseTime` reach `2^(53 - workerIdBitLength - seqBitLength)`.
-> With the default config (12 non-timestamp bits, baseTime 2020-01-01) that is
-> ~69 years away; with large bit lengths (e.g. `workerIdBitLength +
+> With the default config (12 non-timestamp bits, baseTime 2020-01-01) that
+> happens around the year 2089; with large bit lengths (e.g. `workerIdBitLength +
 > seqBitLength` near 22) and the default `baseTime`, IDs exceed 2^53
 > immediately, so `nextId()` always returns `bigint` and `nextNumber()` always
 > throws. If you need a stable type, use `nextBigId()` (always `bigint`) or
@@ -234,10 +236,10 @@ When the wall clock moves backwards, generation does not block or spin. The gene
 
 ```
 |------------ Timestamp ------------|-- Worker ID --|-- Sequence --|
-        42-52 bits                      1-15 bits       3-21 bits
+        42-60 bits                      1-15 bits       3-21 bits
 ```
 
-Default: Timestamp 52 bits (~139 years) | Worker ID 6 bits (64 nodes) | Sequence 6 bits (59 IDs/ms)
+Default: Timestamp 52 bits (~142,000 years; `number`-safe IDs for ~69 years from baseTime) | Worker ID 6 bits (64 nodes) | Sequence 6 bits (59 IDs/ms)
 
 Sequence values `0-4` are reserved for clock rollback; normal generation starts at `5`.
 
@@ -295,11 +297,12 @@ Throughput is determined by the number of available sequence slots per milliseco
 > Measured on Node.js v22 (x64). Actual results vary by environment.
 > Run `pnpm run benchmark` to probe your own machine.
 
-| Metric                    | Value (default config) |
-| ------------------------- | ---------------------: |
-| Max worker nodes          |                     64 |
-| Timestamp lifespan        |             ~139 years |
-| P99 latency (single call) |                  < 1µs |
+| Metric                     | Value (default config) |
+| -------------------------- | ---------------------: |
+| Max worker nodes           |                     64 |
+| Timestamp lifespan         |         ~142,000 years |
+| `number`-safe ID window    | ~69 years (until ~2089) |
+| P99 latency (single call)  |                  < 1µs |
 
 ## Benchmark
 

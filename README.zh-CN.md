@@ -38,6 +38,8 @@ npm install @cdlab/driftflake
 pnpm add @cdlab/driftflake
 ```
 
+> 需要 Node.js >= 22。
+
 ## 快速开始
 
 ```typescript
@@ -88,7 +90,7 @@ genid.nextBatch(100, true) // 批量生成 100 个 BigInt ID
 > **`nextId()` 返回类型**：当生成的 ID 在 JavaScript 安全整数范围内（≤ 2^53 - 1）
 > 时返回 `number`，一旦 ID 超出该范围会**静默切换为 `bigint`**。ID 超过 2^53 的
 > 条件是：自 `baseTime` 起经过的毫秒数达到 `2^(53 - workerIdBitLength - seqBitLength)`。
-> 默认配置（非时间戳位共 12 位，baseTime 为 2020-01-01）下约 69 年后才会发生；
+> 默认配置（非时间戳位共 12 位，baseTime 为 2020-01-01）下要到约 2089 年才会发生；
 > 而位长较大时（如 `workerIdBitLength + seqBitLength` 接近 22）配合默认
 > `baseTime`，ID 会立即超过 2^53，此时 `nextId()` 始终返回 `bigint`，
 > `nextNumber()` 始终抛错。若需要稳定的返回类型，请使用 `nextBigId()`
@@ -230,10 +232,10 @@ DRIFT 模式在每毫秒序列号耗尽时会借用未来时间戳——最多�
 
 ```
 |------------ 时间戳 ------------|-- 工作节点 ID --|-- 序列号 --|
-        42-52 bits                    1-15 bits        3-21 bits
+        42-60 bits                    1-15 bits        3-21 bits
 ```
 
-默认配置：时间戳 52 bits（约 139 年）| 节点 ID 6 bits（64 个节点）| 序列号 6 bits（每毫秒 59 个 ID）
+默认配置：时间戳 52 bits（约 142,000 年；`number` 类型 ID 自 baseTime 起约 69 年内安全）| 节点 ID 6 bits（64 个节点）| 序列号 6 bits（每毫秒 59 个 ID）
 
 序列号 `0-4` 保留用于时钟回拨，正常使用从 `5` 开始。
 
@@ -291,11 +293,12 @@ graph TB
 > 基于 Node.js v22 (x64) 测量，实际结果因环境而异。
 > 运行 `pnpm run benchmark` 可探测当前机器的实际能力。
 
-| 指标                 | 数值（默认配置） |
-| -------------------- | ---------------: |
-| 最大节点数           |               64 |
-| 时间戳可用时长       |          ~139 年 |
-| P99 延迟（单次调用） |            < 1µs |
+| 指标                    | 数值（默认配置） |
+| ----------------------- | ---------------: |
+| 最大节点数              |               64 |
+| 时间戳可用时长          |     ~142,000 年 |
+| `number` 安全使用窗口   | 约 69 年（至 ~2089 年） |
+| P99 延迟（单次调用）    |            < 1µs |
 
 ## Benchmark
 
