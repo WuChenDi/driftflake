@@ -1,24 +1,25 @@
 {
-  "name": "@cdlab996/genid",
+  "name": "@cdlab/driftflake",
   "type": "module",
-  "version": "1.4.0",
+  "version": "2.0.0",
+  "packageManager": "pnpm@11.10.0",
   "description": "High-performance distributed unique ID generator based on the Snowflake algorithm",
   "author": "wudi <wuchendi96@gmail.com>",
   "license": "MIT",
-  "homepage": "https://github.com/WuChenDi",
+  "homepage": "https://github.com/WuChenDi/driftflake",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/WuChenDi/genid.git"
+    "url": "git+https://github.com/WuChenDi/driftflake.git"
   },
   "bugs": {
-    "url": "https://github.com/WuChenDi/genid/issues"
+    "url": "https://github.com/WuChenDi/driftflake/issues"
   },
   "keywords": [
     "snowflake",
     "id-generator",
     "distributed-id",
     "unique-id",
-    "genid",
+    "driftflake",
     "uuid",
     "uid",
     "typescript"
@@ -44,17 +45,18 @@
     "LICENSE"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
     "build": "tsdown",
     "dev": "tsdown --watch",
     "test": "vitest --run",
-    "lint": "biome check",
+    "test:perf": "RUN_PERF_TESTS=1 vitest --run tests/performance.test.ts",
+    "lint": "biome lint --skip=nursery src tests scripts package.json tsconfig.json tsconfig.typecheck.json vitest.config.ts tsdown.config.ts && biome format src tests scripts package.json tsconfig.json tsconfig.typecheck.json vitest.config.ts tsdown.config.ts",
     "format": "biome format --write",
     "benchmark": "npx tsx scripts/benchmark.ts",
     "clean": "bash ./scripts/clean.sh",
-    "typecheck": "tsc --project tsconfig.json"
+    "typecheck": "tsc --project tsconfig.typecheck.json"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.4.10",

@@ -1,7 +1,7 @@
-# @cdlab996/genid
+# @cdlab/driftflake
 
-[![npm version](https://img.shields.io/npm/v/@cdlab996/genid)](https://www.npmjs.com/package/@cdlab996/genid)
-[![license](https://img.shields.io/npm/l/@cdlab996/genid)](./LICENSE)
+[![npm version](https://img.shields.io/npm/v/@cdlab/driftflake)](https://www.npmjs.com/package/@cdlab/driftflake)
+[![license](https://img.shields.io/npm/l/@cdlab/driftflake)](./LICENSE)
 
 基于 Snowflake 算法的高性能分布式唯一 ID 生成器，支持漂移算法和时钟回拨处理。
 
@@ -10,25 +10,38 @@
 ## 特性
 
 - **漂移算法** - 高并发场景下突破每毫秒序列号上限，性能更优
-- **时钟回拨处理** - 使用保留序列号优雅降级，不阻塞 ID 生成
+- **时钟回拨处理** - 回拨时从更早的时间刻度签发回拨 ID 并使用保留序列号（0-4），时钟落后期间不阻塞、不自旋
 - **灵活配置** - 支持自定义时间戳、节点 ID、序列号的位长度分配
 - **ID 验证** - 支持严格/宽松模式校验，支持 `afterTime` 时间下限约束
 - **运行监控** - 内置统计、解析和二进制格式化调试工具
+
+## 2.0.0 破坏性变更：严格配置校验
+
+2.0.0 之前，超出范围的配置项会被静默钳制到有效范围内。从 2.0.0 起，任何显式传入但非法的配置项都会在构造时抛出 `Error` —— 包括超出范围或非整数的 `workerId`、`workerIdBitLength`、`seqBitLength`、`minSeqNumber`、`maxSeqNumber`、`topOverCostCount`、`baseTime`，以及 `maxSeqNumber` 大于 `2^seqBitLength - 1` 的情况。未传入的配置项仍使用默认值。`nextBatch(count)` 同样要求正整数。
+
+```typescript
+const genid = new GenidOptimized({ workerId: 1, seqBitLength: 99 })
+// 1.x:   静默将 seqBitLength 钳制为 21，生成的 ID 位布局与请求的不一致
+// 2.0.0: 立即抛出：
+//        Error: [GenidOptimized] seqBitLength must be an integer between 3 and 21
+```
+
+迁移方法：将依赖钳制行为的配置项修正到文档标注的有效范围内（见下方参数表），或直接省略以使用默认值。
 
 ## 安装
 
 ```bash
 # npm
-npm install @cdlab996/genid
+npm install @cdlab/driftflake
 
 # pnpm
-pnpm add @cdlab996/genid
+pnpm add @cdlab/driftflake
 ```
 
 ## 快速开始
 
 ```typescript
-import { GenidOptimized } from '@cdlab996/genid'
+import { GenidOptimized } from '@cdlab/driftflake'
 
 // 创建实例（每个 Worker/进程使用不同的 workerId）
 const genid = new GenidOptimized({ workerId: 1 })
@@ -72,6 +85,15 @@ genid.nextBatch(100)      // 批量生成 100 个 ID
 genid.nextBatch(100, true) // 批量生成 100 个 BigInt ID
 ```
 
+> **`nextId()` 返回类型**：当生成的 ID 在 JavaScript 安全整数范围内（≤ 2^53 - 1）
+> 时返回 `number`，一旦 ID 超出该范围会**静默切换为 `bigint`**。ID 超过 2^53 的
+> 条件是：自 `baseTime` 起经过的毫秒数达到 `2^(53 - workerIdBitLength - seqBitLength)`。
+> 默认配置（非时间戳位共 12 位，baseTime 为 2020-01-01）下约 69 年后才会发生；
+> 而位长较大时（如 `workerIdBitLength + seqBitLength` 接近 22）配合默认
+> `baseTime`，ID 会立即超过 2^53，此时 `nextId()` 始终返回 `bigint`，
+> `nextNumber()` 始终抛错。若需要稳定的返回类型，请使用 `nextBigId()`
+> （始终 `bigint`）或 `nextNumber()`（始终 `number`，超出范围时抛错）。
+
 ### 解析与验证
 
 ```typescript
@@ -102,10 +124,15 @@ genid.getStats()
 //   totalGenerated: 1000,
 //   overCostCount: 10,
 //   turnBackCount: 2,
+//   spinFallbackCount: 0,
 //   uptimeMs: 60000,
 //   avgPerSecond: 16,
 //   currentState: 'NORMAL' | 'OVER_COST'
 // }
+//
+// spinFallbackCount：内部自旋等待保护放弃等待时钟前进、改为直接推算下一个
+// 时间戳的次数；非零值说明系统时钟异常。
+// uptimeMs 即使系统时钟回拨也会被钳制为 >= 0。
 
 // 获取当前配置
 genid.getConfig()
@@ -142,7 +169,7 @@ genid.formatBinary(id)
 ### 自定义位分配
 
 ```typescript
-import { GenidOptimized, GenidMethod } from '@cdlab996/genid'
+import { GenidOptimized, GenidMethod } from '@cdlab/driftflake'
 
 const genid = new GenidOptimized({
   workerId: 1,
@@ -183,6 +210,19 @@ setInterval(() => {
 | ----------------- | ---------------------------------------- | -------------------- |
 | **DRIFT**（默认） | 序列号耗尽时借用未来时间戳，避免等待     | 高频 ID 生成、高并发 |
 | **TRADITIONAL**   | 严格按时间戳递增，序列号耗尽等待下一毫秒 | 对时间顺序严格要求   |
+
+### 漂移模式：重启碰撞窗口
+
+DRIFT 模式在每毫秒序列号耗尽时会借用未来时间戳——最多超前墙上时钟 `topOverCostCount` 毫秒。如果进程在该窗口内重启，新实例会从当前墙上时钟开始生成，可能重新签发上一个实例已借用过的时间戳，导致重启后新生成的 ID 与重启前的 ID 冲突。
+
+缓解措施：
+
+- 重启后延迟 `topOverCostCount` 毫秒再对外提供 ID；或
+- 持久化最后使用的时间刻度（如写入磁盘或共享存储），重启后从该刻度继续生成。
+
+### 时钟回拨（Turn-Back）
+
+当墙上时钟回拨时，生成器不会阻塞或自旋，而是签发回拨 ID：从最后使用的时间戳的前一个刻度开始，每个回拨 ID 向更早的刻度回退一格，并搭配 0-4 保留范围内的序列号（正常生成从 `minSeqNumber = 5` 开始，因此回拨 ID 不会与常规 ID 冲突）。时钟追上后恢复正常路径生成。每次回拨事件会使 `getStats()` 中的 `turnBackCount` 加一。
 
 ## 架构
 
@@ -279,9 +319,9 @@ pnpm run benchmark
 <summary>输出示例</summary>
 
 ```bash
-station :: /app/projects/genid ‹main*› » pnpm run benchmark
+station :: /app/projects/driftflake ‹main*› » pnpm run benchmark
 
-> @cdlab996/genid@1.4.0 benchmark /app/projects/genid
+> @cdlab/driftflake@2.0.0 benchmark /app/projects/driftflake
 > npx tsx scripts/benchmark.ts
 
 ============================================================

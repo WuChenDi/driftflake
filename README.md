@@ -1,7 +1,7 @@
-# @cdlab996/genid
+# @cdlab/driftflake
 
-[![npm version](https://img.shields.io/npm/v/@cdlab996/genid)](https://www.npmjs.com/package/@cdlab996/genid)
-[![license](https://img.shields.io/npm/l/@cdlab996/genid)](./LICENSE)
+[![npm version](https://img.shields.io/npm/v/@cdlab/driftflake)](https://www.npmjs.com/package/@cdlab/driftflake)
+[![license](https://img.shields.io/npm/l/@cdlab/driftflake)](./LICENSE)
 
 High-performance distributed unique ID generator based on the Snowflake algorithm, with drift mode and clock-rollback handling.
 
@@ -10,25 +10,39 @@ High-performance distributed unique ID generator based on the Snowflake algorith
 ## Features
 
 - **Drift Algorithm** - Exceeds per-millisecond sequence limits under high concurrency for better throughput
-- **Clock Rollback Handling** - Graceful degradation using reserved sequence numbers without blocking ID generation
+- **Clock Rollback Handling** - Issues turn-back IDs from earlier time ticks with reserved sequence numbers (0-4), so generation never blocks or spins while the clock is behind
 - **Flexible Configuration** - Customize bit allocation for timestamp, worker ID, and sequence
 - **ID Validation** - Strict and loose validation modes with `afterTime` support
 - **Runtime Monitoring** - Built-in statistics, parsing, and binary formatting for debugging
+
+## Breaking Change in 2.0.0: Strict Config Validation
+
+Before 2.0.0, out-of-range options were silently clamped into the valid range. Since 2.0.0, any provided-but-invalid option throws an `Error` at construction time — this covers out-of-range or non-integer `workerId`, `workerIdBitLength`, `seqBitLength`, `minSeqNumber`, `maxSeqNumber`, `topOverCostCount`, and `baseTime`, as well as `maxSeqNumber` greater than `2^seqBitLength - 1`. Defaults still apply for omitted options. `nextBatch(count)` also requires a positive integer.
+
+```typescript
+const genid = new GenidOptimized({ workerId: 1, seqBitLength: 99 })
+// 1.x:   silently clamped seqBitLength to 21 and generated IDs with a
+//        different bit layout than requested
+// 2.0.0: throws immediately:
+//        Error: [GenidOptimized] seqBitLength must be an integer between 3 and 21
+```
+
+To migrate, fix any option that relied on clamping so it is within its documented range (see the table below), or omit it to use the default.
 
 ## Installation
 
 ```bash
 # npm
-npm install @cdlab996/genid
+npm install @cdlab/driftflake
 
 # pnpm
-pnpm add @cdlab996/genid
+pnpm add @cdlab/driftflake
 ```
 
 ## Quick Start
 
 ```typescript
-import { GenidOptimized } from '@cdlab996/genid'
+import { GenidOptimized } from '@cdlab/driftflake'
 
 // Create an instance (use a different workerId for each worker/process)
 const genid = new GenidOptimized({ workerId: 1 })
@@ -72,6 +86,17 @@ genid.nextBatch(100)       // Batch generate 100 IDs
 genid.nextBatch(100, true) // Batch generate 100 BigInt IDs
 ```
 
+> **`nextId()` return type**: it returns a `number` while the generated ID fits
+> in JavaScript's safe integer range (≤ 2^53 - 1) and **silently switches to
+> `bigint`** once IDs exceed it. An ID exceeds 2^53 once the milliseconds
+> elapsed since `baseTime` reach `2^(53 - workerIdBitLength - seqBitLength)`.
+> With the default config (12 non-timestamp bits, baseTime 2020-01-01) that is
+> ~69 years away; with large bit lengths (e.g. `workerIdBitLength +
+> seqBitLength` near 22) and the default `baseTime`, IDs exceed 2^53
+> immediately, so `nextId()` always returns `bigint` and `nextNumber()` always
+> throws. If you need a stable type, use `nextBigId()` (always `bigint`) or
+> `nextNumber()` (always `number`, throws when out of range).
+
 ### Parsing & Validation
 
 ```typescript
@@ -102,10 +127,16 @@ genid.getStats()
 //   totalGenerated: 1000,
 //   overCostCount: 10,
 //   turnBackCount: 2,
+//   spinFallbackCount: 0,
 //   uptimeMs: 60000,
 //   avgPerSecond: 16,
 //   currentState: 'NORMAL' | 'OVER_COST'
 // }
+//
+// spinFallbackCount: how many times the internal spin-wait guard gave up
+// waiting for the clock to advance and fabricated the next timestamp instead;
+// a non-zero value indicates an abnormal system clock.
+// uptimeMs is clamped to >= 0 even if the system clock moves backwards.
 
 // Get current configuration
 genid.getConfig()
@@ -142,7 +173,7 @@ genid.formatBinary(id)
 ### Custom Bit Allocation
 
 ```typescript
-import { GenidOptimized, GenidMethod } from '@cdlab996/genid'
+import { GenidOptimized, GenidMethod } from '@cdlab/driftflake'
 
 const genid = new GenidOptimized({
   workerId: 1,
@@ -183,6 +214,19 @@ setInterval(() => {
 | ------------------- | ------------------------------------------------------------------ | ----------------------------- |
 | **DRIFT** (default) | Borrows future timestamps when sequence is exhausted; avoids waits | High-frequency ID generation  |
 | **TRADITIONAL**     | Strictly increasing timestamps; waits for next ms on exhaustion    | Strict time-ordering required |
+
+### Drift Mode: Restart Collision Window
+
+DRIFT mode borrows future timestamps when the per-millisecond sequence is exhausted — up to `topOverCostCount` milliseconds ahead of the wall clock. If the process restarts within that window, the new instance starts from the current wall clock and can re-issue timestamps the previous instance already used as borrowed ones, so freshly generated IDs can collide with pre-restart IDs.
+
+Mitigations:
+
+- Delay serving IDs for `topOverCostCount` milliseconds after a restart, or
+- Persist the last used time tick (e.g. to disk or a shared store) and resume generation from it.
+
+### Clock Rollback (Turn-Back)
+
+When the wall clock moves backwards, generation does not block or spin. The generator issues turn-back IDs: starting one tick before the last used timestamp, each turn-back ID walks one tick further backward, combined with a reserved sequence slot from the 0-4 range (normal generation starts at `minSeqNumber = 5`, so turn-back IDs cannot collide with regular ones). Once the clock catches up, generation resumes on the normal path. Each rollback event increments `turnBackCount` in `getStats()`.
 
 ## Architecture
 
@@ -279,9 +323,9 @@ It reports:
 <summary>Example output</summary>
 
 ```bash
-station :: /app/projects/genid ‹main*› » pnpm run benchmark
+station :: /app/projects/driftflake ‹main*› » pnpm run benchmark
 
-> @cdlab996/genid@1.4.0 benchmark /app/projects/genid
+> @cdlab/driftflake@2.0.0 benchmark /app/projects/driftflake
 > npx tsx scripts/benchmark.ts
 
 ============================================================

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   ConfigResult,
   GenidOptions,
@@ -23,16 +23,22 @@ describe('GenidOptimized', () => {
     it('throws when workerIdBitLength is invalid', () => {
       expect(
         () => new GenidOptimized({ workerId: 1, workerIdBitLength: 16 }),
-      ).toThrow('[GenidOptimized] workerIdBitLength must be between 1 and 15')
+      ).toThrow(
+        '[GenidOptimized] workerIdBitLength must be an integer between 1 and 15',
+      )
     })
 
     it('throws when seqBitLength is invalid', () => {
       expect(
         () => new GenidOptimized({ workerId: 1, seqBitLength: 2 }),
-      ).toThrow('[GenidOptimized] seqBitLength must be between 3 and 21')
+      ).toThrow(
+        '[GenidOptimized] seqBitLength must be an integer between 3 and 21',
+      )
       expect(
         () => new GenidOptimized({ workerId: 1, seqBitLength: 22 }),
-      ).toThrow('[GenidOptimized] seqBitLength must be between 3 and 21')
+      ).toThrow(
+        '[GenidOptimized] seqBitLength must be an integer between 3 and 21',
+      )
     })
 
     it('throws when workerIdBitLength + seqBitLength exceeds 22', () => {
@@ -57,13 +63,16 @@ describe('GenidOptimized', () => {
       )
     })
 
-    it('clamps minSeqNumber to 5 when given a value below 5', () => {
-      const genid = new GenidOptimized({
-        workerId: 1,
-        minSeqNumber: 4,
-      })
-      const config = genid.getConfig()
-      expect(config.sequenceRange).toMatch(/^5-/)
+    it('throws when minSeqNumber is below 5', () => {
+      expect(
+        () =>
+          new GenidOptimized({
+            workerId: 1,
+            minSeqNumber: 4,
+          }),
+      ).toThrow(
+        '[GenidOptimized] minSeqNumber must be an integer greater than or equal to 5',
+      )
     })
 
     it('throws when maxSeqNumber is less than minSeqNumber', () => {
@@ -210,10 +219,10 @@ describe('GenidOptimized', () => {
 
     it('throws when batch count is invalid', () => {
       expect(() => genid.nextBatch(0)).toThrow(
-        '[GenidOptimized] batch count must be greater than 0',
+        '[GenidOptimized] batch count must be a positive integer',
       )
       expect(() => genid.nextBatch(-1)).toThrow(
-        '[GenidOptimized] batch count must be greater than 0',
+        '[GenidOptimized] batch count must be a positive integer',
       )
     })
   })
@@ -567,21 +576,10 @@ describe('GenidOptimized', () => {
     })
   })
 
-  describe('performance benchmarks', () => {
-    it('generates IDs at more than 50,000 per second', () => {
-      const genid = new GenidOptimized({ workerId: 1 })
-
-      const startTime = Date.now()
-      const count = 100000
-      genid.nextBatch(count)
-      const endTime = Date.now()
-
-      const duration = endTime - startTime
-      const idsPerSecond = (count / duration) * 1000
-
-      expect(idsPerSecond).toBeGreaterThan(50000)
-    })
-
+  // The throughput benchmark (> 50,000 IDs/sec) lives in
+  // tests/performance.test.ts and is excluded from the default run to avoid
+  // flaking on slow CI machines. Run it on demand with `pnpm test:perf`.
+  describe('extreme load', () => {
     it('maintains uniqueness under extreme load', () => {
       const genid = new GenidOptimized({
         workerId: 1,
@@ -597,14 +595,14 @@ describe('GenidOptimized', () => {
 
       // verify monotonic order
       for (let i = 1; i < ids.length; i++) {
-        const prev = BigInt(ids[i - 1])
-        const curr = BigInt(ids[i])
+        const prev = BigInt(ids[i - 1]!)
+        const curr = BigInt(ids[i]!)
         if (curr <= prev) {
           console.log('Found duplicate/out-of-order IDs:')
           console.log(`  index ${i - 1}: ${prev} (${ids[i - 1]})`)
           console.log(`  index ${i}: ${curr} (${ids[i]})`)
-          console.log(`  parsed [${i - 1}]:`, genid.parse(ids[i - 1]))
-          console.log(`  parsed [${i}]:`, genid.parse(ids[i]))
+          console.log(`  parsed [${i - 1}]:`, genid.parse(ids[i - 1]!))
+          console.log(`  parsed [${i}]:`, genid.parse(ids[i]!))
         }
         expect(curr).toBeGreaterThan(prev)
       }
@@ -666,19 +664,13 @@ describe('GenidOptimized', () => {
       expect(genid.isValid(futureId)).toBe(false)
     })
 
-    it('handles IDs earlier than baseTime', () => {
+    it('handles IDs generated against an earlier baseTime', () => {
       const genid = new GenidOptimized({
         workerId: 1,
-        baseTime: Date.now(), // use current time as baseTime
+        baseTime: Date.now() - 1, // baseTime is (almost) now
       })
 
-      // spin-wait 2ms to ensure time has advanced past baseTime
-      const start = Date.now()
-      while (Date.now() - start < 2) {
-        // spin
-      }
-
-      // construct a genid with a different config to verify cross-config behavior
+      // construct a genid with an earlier baseTime and a different bit layout
       const genid2 = new GenidOptimized({
         workerId: 1,
         baseTime: Date.now() - 10000, // 10 seconds ago
@@ -686,10 +678,17 @@ describe('GenidOptimized', () => {
         seqBitLength: 8,
       })
 
-      // generate a valid ID from genid2
       const validId = genid2.nextId()
 
-      // ID 0 is valid (represents baseTime moment, workerId=0, sequence=0)
+      // the ID is valid under the config that generated it
+      expect(genid2.isValid(validId)).toBe(true)
+
+      // under genid's later baseTime the same bits decode to a timestamp far
+      // in the future (beyond the 1-second tolerance), so it must be rejected
+      expect(genid.isValid(validId)).toBe(false)
+
+      // ID 0 represents the baseTime moment itself (workerId=0, sequence=0)
+      // and is the smallest representable ID — it stays valid
       expect(genid.isValid(0)).toBe(true)
     })
 
@@ -851,6 +850,146 @@ describe('GenidOptimized', () => {
         baseTime: new Date('2020-01-01').valueOf(),
       })
       expect(genid).toBeInstanceOf(GenidOptimized)
+    })
+  })
+
+  describe('clock rollback handling', () => {
+    const BASE_TIME = new Date('2020-01-01').valueOf()
+    let currentTime: number
+    let genid: GenidOptimized
+
+    beforeEach(() => {
+      currentTime = BASE_TIME + 1_000_000_000
+      vi.spyOn(Date, 'now').mockImplementation(() => currentTime)
+      genid = new GenidOptimized({ workerId: 1, baseTime: BASE_TIME })
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    it('produces unique IDs during a rollback and increments turnBackCount', () => {
+      const idsBefore = genid.nextBatch(5)
+
+      // roll the clock back 5 seconds
+      currentTime -= 5000
+      const idsDuring = genid.nextBatch(20)
+
+      const all = [...idsBefore, ...idsDuring].map((id) => id.toString())
+      expect(new Set(all).size).toBe(all.length)
+      expect(genid.getStats().turnBackCount).toBeGreaterThan(0)
+    })
+
+    it('does not busy-spin while generating IDs during a 5-second rollback', () => {
+      genid.nextId()
+
+      // roll the clock back 5 seconds; the mocked clock never advances, so a
+      // busy-spinning implementation would stall here
+      currentTime -= 5000
+
+      const start = performance.now() // not mocked — real wall-clock time
+      const ids = genid.nextBatch(20)
+      const elapsed = performance.now() - start
+
+      expect(ids).toHaveLength(20)
+      expect(new Set(ids.map((id) => id.toString())).size).toBe(20)
+      expect(elapsed).toBeLessThan(100)
+    })
+
+    it('returns to normal generation with unique IDs after the clock catches up', () => {
+      const idsBefore = genid.nextBatch(3)
+
+      currentTime -= 5000
+      const idsDuring = genid.nextBatch(10)
+
+      // clock catches up past the last time tick seen before the rollback
+      currentTime += 5000 + 50
+      const idsAfter = genid.nextBatch(10)
+
+      const all = [...idsBefore, ...idsDuring, ...idsAfter].map((id) =>
+        id.toString(),
+      )
+      expect(new Set(all).size).toBe(all.length)
+
+      // post-recovery IDs come from the normal path: regular (non-reserved)
+      // sequence numbers and NORMAL state
+      const parsed = genid.parse(idsAfter[0]!)
+      expect(parsed.sequence).toBeGreaterThanOrEqual(5)
+      expect(genid.getStats().currentState).toBe('NORMAL')
+      expect(genid.getStats().turnBackCount).toBeGreaterThan(0)
+    })
+
+    it('keeps stats sane during and after a rollback', () => {
+      genid.nextBatch(5)
+
+      // roll back past the instance start time
+      currentTime -= 5000
+      genid.nextBatch(10)
+
+      const stats = genid.getStats()
+      expect(stats.uptimeMs).toBeGreaterThanOrEqual(0)
+      expect(stats.totalGenerated).toBe(15)
+      expect(stats.turnBackCount).toBeGreaterThan(0)
+      expect(typeof stats.spinFallbackCount).toBe('number')
+      expect(stats.spinFallbackCount).toBeGreaterThanOrEqual(0)
+      expect(stats.avgPerSecond).toBeGreaterThanOrEqual(0)
+    })
+  })
+
+  describe('regression: config and input validation', () => {
+    it('throws when maxSeqNumber exceeds 2^seqBitLength - 1', () => {
+      expect(
+        () =>
+          new GenidOptimized({
+            workerId: 1,
+            seqBitLength: 6,
+            maxSeqNumber: 100,
+          }),
+      ).toThrow('[GenidOptimized] maxSeqNumber must not exceed 63')
+    })
+
+    it('throws when baseTime is negative', () => {
+      expect(() => new GenidOptimized({ workerId: 1, baseTime: -5 })).toThrow(
+        '[GenidOptimized] baseTime must be an integer greater than or equal to 1',
+      )
+    })
+
+    it('throws when workerIdBitLength is negative', () => {
+      expect(
+        () => new GenidOptimized({ workerId: 1, workerIdBitLength: -3 }),
+      ).toThrow(
+        '[GenidOptimized] workerIdBitLength must be an integer between 1 and 15',
+      )
+    })
+
+    it('throws when minSeqNumber is in the reserved range', () => {
+      expect(
+        () => new GenidOptimized({ workerId: 1, minSeqNumber: 4 }),
+      ).toThrow(
+        '[GenidOptimized] minSeqNumber must be an integer greater than or equal to 5',
+      )
+    })
+
+    it('throws when workerId is not an integer', () => {
+      expect(() => new GenidOptimized({ workerId: 1.5 })).toThrow(
+        '[GenidOptimized] workerId must be an integer',
+      )
+    })
+
+    it('throws when nextBatch count is not an integer', () => {
+      const genid = new GenidOptimized({ workerId: 1 })
+      expect(() => genid.nextBatch(2.5)).toThrow(
+        '[GenidOptimized] batch count must be a positive integer',
+      )
+    })
+
+    it('exposes spinFallbackCount in stats', () => {
+      const genid = new GenidOptimized({ workerId: 1 })
+      genid.nextId()
+
+      const stats = genid.getStats()
+      expect(typeof stats.spinFallbackCount).toBe('number')
+      expect(stats.spinFallbackCount).toBeGreaterThanOrEqual(0)
     })
   })
 
