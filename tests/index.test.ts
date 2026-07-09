@@ -31,10 +31,14 @@ describe('GenidOptimized', () => {
     it('throws when seqBitLength is invalid', () => {
       expect(
         () => new GenidOptimized({ workerId: 1, seqBitLength: 2 }),
-      ).toThrow('[GenidOptimized] seqBitLength must be an integer between 3 and 21')
+      ).toThrow(
+        '[GenidOptimized] seqBitLength must be an integer between 3 and 21',
+      )
       expect(
         () => new GenidOptimized({ workerId: 1, seqBitLength: 22 }),
-      ).toThrow('[GenidOptimized] seqBitLength must be an integer between 3 and 21')
+      ).toThrow(
+        '[GenidOptimized] seqBitLength must be an integer between 3 and 21',
+      )
     })
 
     it('throws when workerIdBitLength + seqBitLength exceeds 22', () => {
