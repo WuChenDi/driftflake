@@ -52,18 +52,18 @@
     "dev": "tsdown --watch",
     "test": "vitest --run",
     "test:perf": "RUN_PERF_TESTS=1 vitest --run tests/performance.test.ts",
-    "lint": "biome lint --skip=nursery src tests scripts package.json tsconfig.json tsconfig.typecheck.json vitest.config.ts tsdown.config.ts && biome format src tests scripts package.json tsconfig.json tsconfig.typecheck.json vitest.config.ts tsdown.config.ts",
+    "lint": "biome check",
     "format": "biome format --write",
     "benchmark": "npx tsx scripts/benchmark.ts",
     "clean": "bash ./scripts/clean.sh",
     "typecheck": "tsc --project tsconfig.typecheck.json"
   },
   "devDependencies": {
-    "@biomejs/biome": "^2.4.10",
-    "@types/node": "^25",
-    "tsdown": "^0.21.7",
-    "typescript": "^6",
-    "vitest": "^4.1.2"
+    "@biomejs/biome": "^2.5.3",
+    "@types/node": "^26.1.1",
+    "tsdown": "^0.22.4",
+    "typescript": "^6.0.3",
+    "vitest": "^4.1.10"
   },
   "publishConfig": {
     "access": "public",
