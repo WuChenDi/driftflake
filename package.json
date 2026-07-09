@@ -54,7 +54,7 @@
     "format": "biome format --write",
     "benchmark": "npx tsx scripts/benchmark.ts",
     "clean": "bash ./scripts/clean.sh",
-    "typecheck": "tsc --project tsconfig.json"
+    "typecheck": "tsc --project tsconfig.typecheck.json"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.4.10",
