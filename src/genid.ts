@@ -44,6 +44,7 @@ export class GenidOptimized {
   private _overCostCountInOneTerm!: bigint
 
   private _stats: Stats
+  private _spinFallbackCount = 0
 
   constructor(options: GenidOptions) {
     if (options.workerId === undefined || options.workerId === null) {
@@ -97,6 +98,7 @@ export class GenidOptimized {
       spinCount++
       // Guard against an abnormal system clock causing an infinite loop.
       if (spinCount > maxSpinCount) {
+        this._spinFallbackCount++
         return this._lastTimeTick + 1n
       }
       timeTick = this._getCurrentTimeTick()
@@ -124,7 +126,9 @@ export class GenidOptimized {
       (this.workerId << this.seqBitLength) +
       BigInt(this._turnBackIndex)
 
-    this._turnBackTimeTick++
+    // Walk backward through earlier ticks so each turn-back ID gets a fresh
+    // (tick, reserved sequence) pair without waiting for the clock.
+    this._turnBackTimeTick--
     this._stats.totalGenerated++
     return result
   }
@@ -198,15 +202,9 @@ export class GenidOptimized {
         this._stats.turnBackCount++
       }
 
-      // Turn-back timestamp is about to overtake the normal timestamp — force a wait to prevent ID collisions.
-      if (this._turnBackTimeTick >= this._lastTimeTick) {
-        this._turnBackTimeTick = 0n
-        this._turnBackIndex = 0
-        this._lastTimeTick = this._getNextTimeTick()
-        this._currentSeqNumber = this.minSeqNumber
-        return this._calcId(this._lastTimeTick)
-      }
-
+      // _turnBackTimeTick starts at _lastTimeTick - 1 and only decreases, so it
+      // never collides with ticks issued on the normal path. The rollback ends
+      // when the wall clock catches up (currentTimeTick >= _lastTimeTick).
       return this._calcTurnBackId(this._turnBackTimeTick)
     }
 
@@ -326,14 +324,16 @@ export class GenidOptimized {
   }
 
   /** Returns runtime statistics. */
-  getStats(): StatsResult {
-    const uptime = Date.now() - this._stats.startTime
+  getStats(): StatsResult & { spinFallbackCount: number } {
+    // Clamp to 0: a clock rollback can make Date.now() precede startTime.
+    const uptime = Math.max(0, Date.now() - this._stats.startTime)
     const totalGenerated = Number(this._stats.totalGenerated)
 
     return {
       totalGenerated,
       overCostCount: Number(this._stats.overCostCount),
       turnBackCount: Number(this._stats.turnBackCount),
+      spinFallbackCount: this._spinFallbackCount,
       uptimeMs: uptime,
       avgPerSecond:
         uptime > 0 ? Math.floor((totalGenerated / uptime) * 1000) : 0,
@@ -343,6 +343,7 @@ export class GenidOptimized {
 
   /** Resets the statistics counters. */
   resetStats(): void {
+    this._spinFallbackCount = 0
     this._stats = {
       totalGenerated: 0n,
       overCostCount: 0n,
